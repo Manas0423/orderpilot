@@ -1,4 +1,6 @@
-# OrderPilot — UI/UX Design Guidelines (v0.2)
+# OrderPilot — UI/UX Design Guidelines (v0.3)
+
+Supports D44's separate customer-facing storefront and owner application, with approved OTP-authenticated checkout, fulfilment and order history. The storefront uses shop branding and a restrained khata-paper/modern product-card visual direction. Also includes the approved CSV/Excel import workflow. Customer pages never expose exact stock quantities or private shop data.
 
 ## 1. Design Philosophy & Core Principles
 OrderPilot is built for non-technical retail shopkeepers (such as Kirana store owners and order operators) working in busy, mixed-language environments (Hindi, Hinglish, and English). Every screen prioritizes speed, clarity, and honest inventory state.
@@ -30,6 +32,9 @@ Use a high-contrast light surface palette suited to brightly lit shops and outdo
 
 ---
 
+### Storefront-specific visual direction (D44)
+The public storefront uses cream paper, subtle notebook ruling and red margin details, with modern pastel product cards, restrained shadows and clean spacing. Keep readable typography and shop branding. This direction is specific to customer storefront screens; the owner dashboard palette above remains as defined.
+
 ## 3. Typography & Numeric Readability
 * **Fonts:** `Inter` for Latin/Hinglish text and `Noto Sans Devanagari` for Hindi text via `next/font/google`.
 * **Tabular Figures:** Apply `tabular-nums` to all prices (`₹`), quantities, and stock counts so numbers align cleanly in lists, cards, and tables.
@@ -54,23 +59,30 @@ Use a high-contrast light surface palette suited to brightly lit shops and outdo
 
 ## 5. Responsive Behavior & Defined Routes
 OrderPilot defines the following application routes:
+* `/shop/[shopSlug]` — Public branded catalogue, customer cart and checkout
+* `/customer/login` — Customer name/mobile OTP verification
+* `/customer/orders` — Verified customer tracking, order history and reorder
+* `/customer/addresses`, `/customer/profile`, `/customer/help` — Proposed route decomposition for the approved Saved Addresses, My Profile and Help & Support sections; route topology is a technical design choice
 * `/login` — Shop member sign-in
 * `/orders` — Orders list and status tabs
 * `/orders/new` — Paste customer message and parse
 * `/orders/[id]` — Order detail, clarifications, and lifecycle actions
 * `/counter-sale` — Manual counter sale (and P1 voice counter sale)
 * `/inventory` — Recorded stock list and verification timestamps
-* `/inventory/adjust` — P1 manual stock adjustment
+* `/inventory/adjust` — required MVP (sequenced after P0) single/bulk actual-count adjustment, reason entry, and reversal
 * `/inventory/reconcile` — P1 physical stock reconciliation
 * `/catalogue` — Catalogue products, variants, and aliases
+* `/catalogue/import` — CSV/Excel template download, upload, validation preview and owner-confirmed atomic import
+* `/customers` — Basic customer search and archived/restored records
 
 ### Mobile (`375px – 767px`)
 * **Top Bar:** Shop name + connection status indicator. When offline, shows a clear no-connection banner explaining that changes cannot be saved without internet and no offline queue is used.
-* **Bottom Navigation Bar (4 primary P0 routes):**
+* **Bottom Navigation Bar (5 primary P0 routes):**
   * **Orders** (`/orders`)
   * **New Order** (`/orders/new`)
   * **Counter Sale** (`/counter-sale`)
   * **Inventory** (`/inventory`)
+  * **Catalogue** (`/catalogue`)
 
 ### Tablet (`768px – 1023px`)
 * Compact navigation rail or top/side bar with clear labels and icons.
@@ -80,12 +92,20 @@ OrderPilot defines the following application routes:
 * **Left Sidebar Navigation:**
   * Shop name header
   * **P0 Links:** `Orders` (`/orders`), `New Order` (`/orders/new`), `Counter Sale` (`/counter-sale`), `Inventory` (`/inventory`), `Catalogue` (`/catalogue`)
-  * **P1 Links (when enabled):** `Adjust Stock` (`/inventory/adjust`), `Reconcile Stock` (`/inventory/reconcile`)
+  * **Inventory links:** `Adjust Stock` (`/inventory/adjust`) is required for MVP; `Reconcile Stock` (`/inventory/reconcile`) retains its P1 enablement.
   * Account email and `Sign Out` control in the sidebar footer
 
 ---
 
 ## 6. Interaction & Safety Standards
-* **Confirm Step + Loading + Result Toast:** Every stock-changing action (`confirm`, `complete`, `cancel` on a confirmed order, `counter-sale`, and P1 `adjust` / `reconcile` commit) has a clear confirmation step, disables the button while in flight, sends an `idempotency_key`, and shows a plain-language result toast.
-* **Low-Stock Shelf Check:** When a required item is at or below its low-stock threshold (`available <= coalesce(low_stock_threshold, shops.default_low_stock)`), the UI highlights it in amber and requires checking **"I have checked the shelf"** before confirming the order.
-* **Live Price Updates:** Because confirmation re-reads current prices from the database, the UI shows the updated total clearly if prices changed while the order was in draft or clarification.
+* **Confirm Step + Loading + Result Toast:** Every stock-changing action (`confirm`, `complete`, `cancel` on a confirmed order, `counter-sale`, and required-MVP `adjust` / P1 `reconcile` commit) has a clear confirmation step, disables the button while in flight, sends an `idempotency_key`, and shows a plain-language result toast.
+* **Low-Stock Shelf Check:** When a required item is at or below its low-stock threshold (`available <= low_stock_threshold`), the UI highlights it in amber and requires checking **"I have checked the shelf"** before confirming the order.
+* **Live Price Updates:** Before first confirmation, show the catalogue price used for confirmation. For confirmed-order edits, preserve the existing item price through quantity/catalogue changes; price new items from current catalogue; allow explicit owner override. Show the override clearly and record every edit/override in immutable audit history. Do not infer the price for a replaced variant.
+* **Customer storefront:** require name/mobile OTP for online order placement; keep session until logout/secure expiry. Show shop name/logo/colours in a restrained khata-paper and highlighted-card design. Search name/brand/category; category and All Products/In Stock filters; price ascending/descending and name A–Z sorts. Product cards have variant selector; product detail shows description, variants, prices and availability. Shopkeeper photo upload is optimized/compressed with an attractive placeholder when absent. Show out-of-stock label/disabled Add, no Notify Me and no exact stock count. Cart supports multiple products, plus/minus, removal, persisted cart, item subtotals, product total and separate delivery fee (pickup zero). Revalidate live prices and stock server-side before checkout; do not trust client values. The storefront availability quantity ceiling conflicts with the no-exact-stock rule and remains OPEN — USER DECISION REQUIRED.
+* **Customer checkout/account:** show the complete approved summary, verified name/mobile, payment-at-pickup/delivery instruction and Place Order; successful submission shows order number, Pending and View My Order. Offer configured pickup/delivery and shop-configured delivery fee. Delivery address includes house/flat, street, area, city, landmark, PIN and map pin; manually adjust pin even if location permission is denied. Use saved addresses or add one; confirm full address. No map provider is selected. Account sections are exactly My Orders, Saved Addresses, My Profile, Help & Support, Logout. Do not invent detail within My Profile/Help & Support.
+* **Tracking:** customer labels are Pending, Confirmed, Preparing, Ready for Pickup, Out for Delivery, Completed, Cancelled. Show order number/date, products/final amount, fulfilment detail and ordinary WhatsApp/Call options. In-app tracking is primary; shopkeeper manual WhatsApp updates are allowed. These are customer-facing labels only; map to existing states and do not add transitions. Customer self-cancel is only while Pending; owner handles confirmed cancellation under D20. History is indefinite; reorder uses current prices/availability and starts an independent Pending order.
+* **Storefront navigation and states:** fixed mobile bottom nav Home/house, Categories/grid, My Orders/clipboard-list, Account/user; show icon and text, active highlight and enough bottom padding. Empty cart: Continue Shopping. No results: Clear Filters. Use skeleton cards, network Retry, understandable order failure/Retry, out-of-stock/disabled Add, and success/order number/Pending/View My Order. Reviews/ratings and popularity sorting are excluded from MVP and may be future scope.
+* Keep slug lifecycle, duplicate submission UX, privacy/data handling and public abuse thresholds/provider OPEN. Do not introduce backend states or online payment.
+* **Import preview:** Show row number, validation issue, and duplicate marker. Do not write any imported row during preview. Require a distinct owner confirmation; on any commit error state that the import did not apply. Import remains all-or-nothing; no idempotency behavior is implied.
+* **Payments and receipts:** Customer pays shopkeeper at pickup/delivery; accept full-payment records only (Cash, UPI, Card, Other), no partial/credit or gateway UI. Receipts are basic non-GST receipts; support screen/PDF and native share.
+* **Low stock:** Require owner-set threshold per variant and show alerts on dashboard only; do not imply automatic thresholding or push notifications (D34–D35). In storefront, stock quantity remains private; server validates quantity at submit and owner confirm. Do not assume a resolution to the conflicting storefront stock disclosure and quantity-ceiling requirements; this remains OPEN — USER DECISION REQUIRED.

@@ -1,6 +1,6 @@
 # THIRD_PARTY_SERVICES.md — OrderPilot
 
-**Research date:** 12 Dec 2026 | **Based on:** PRD v0.2 | Documentation only.
+**Research date:** 12 Dec 2026 | **Based on:** PRD v0.3 | Documentation only.
 `[VERIFIED]` = from the linked official page. `[ESTIMATE]` = my judgement. `[UNVERIFIED]` = needs confirmation.
 
 ---
@@ -56,7 +56,7 @@ Not required. See TECHNOLOGY_RESEARCH.md section 3.2 (Gemini API, Groq). Using o
 ## 5. Vendor risk table
 | Risk | Service | Impact | Mitigation |
 |---|---|---|---|
-| Project paused after 1 week inactivity | Supabase Free | Live demo fails | Keep-alive request or upgrade for the judging period (DEPLOYMENT_RESEARCH.md) |
+| Project paused after 1 week inactivity | Supabase Free | Live demo fails | Manual operator keep-alive or upgrade for the judging period (DEPLOYMENT_RESEARCH.md) |
 | No automatic backups | Supabase Free | Data loss | Manual `db dump` |
 | 2 auth emails/hour | Supabase built-in email | Sign-up failures | Pre-created users or custom SMTP |
 | Hobby is non-commercial; may be disabled without notice | Vercel | Takedown if used commercially | Fine for hackathon; Pro before charging customers |

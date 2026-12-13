@@ -1,6 +1,6 @@
 # TECHNOLOGY_RESEARCH.md — OrderPilot
 
-**Research date:** 12 Dec 2026 | **Based on:** PRD v0.2 (`PRD_v0.2.md`) | **Scope:** documentation only, no application code changed.
+**Research date:** 12 Dec 2026 | **Based on:** PRD v0.3 (`PRD_v0.2.md`) | **Scope:** documentation only, no application code changed.
 
 **How to read:** `[VERIFIED]` = read on the linked official page on the research date. `[ESTIMATE]` = my calculation or judgement. `[UNVERIFIED]` = not confirmed; needs a test. Vendor pages change; recheck before relying on any number.
 
@@ -85,7 +85,7 @@ Hobby plan, from [Hobby plan](https://vercel.com/docs/plans/hobby) and [Limits](
 | Runtime logs | 1 hour retained |
 | Projects | 200 |
 | Over-limit behaviour | You cannot buy more; in most cases you wait 30 days; a Hobby team can be paused |
-| Cron jobs | Up to 100 per project (limits on schedule frequency not checked) `[UNVERIFIED]` |
+| Cron jobs | Not used for MVP keep-alive; keep-alive is manual (see DEPLOYMENT_RESEARCH.md). |
 
 **Commercial use:** Vercel's Terms (section 4) say Hobby may be used "only ... for your personal or non-commercial use" and Vercel may disable Hobby deployments with or without notice ([Terms of Service](https://vercel.com/legal/terms)). A hackathon demo fits Hobby; charging shops would need Pro ([Vercel pricing](https://vercel.com/pricing): Pro $20/month per developer seat, $20 included usage credit).
 
@@ -117,5 +117,5 @@ Recommended low-cost routine `[ESTIMATE]`: take a `db dump` (schema + data) befo
 ## 9. Gaps still open (carry into PRD section 21)
 1. Adaption free credits, rate limits, Hindi/Hinglish quality, JSON-schema enforcement, data policy.
 2. `pg_trgm` on Free plan.
-3. Vercel Hobby cron frequency (for keep-alive, see DEPLOYMENT_RESEARCH.md).
+3. Manual keep-alive cadence and required maintenance period (see DEPLOYMENT_RESEARCH.md).
 4. Required hackathon maintenance period (set by organisers).

@@ -1,6 +1,6 @@
 # DEPLOYMENT_RESEARCH.md — OrderPilot
 
-**Research date:** 12 Dec 2026 | **Based on:** PRD v0.2 sections 14, 20, 22 | Documentation only; no application code or config was changed.
+**Research date:** 12 Dec 2026 | **Based on:** PRD v0.3 sections 14, 20, 22 | Documentation only; no application code or config was changed.
 `[VERIFIED]` = read on the linked official page. `[ESTIMATE]` = my recommendation. `[UNVERIFIED]` = confirm during implementation.
 
 ---
@@ -19,7 +19,7 @@ One Next.js 16 app on Vercel (UI + API routes) -> Supabase (Postgres, Auth, RLS,
 | Limits relevant to PRD | 100 deployments/day, 45-minute builds, 1M invocations, function max duration 300 s (PRD AI timeout is 15 s, so it fits), 2 GB / 1 vCPU functions | [Limits](https://vercel.com/docs/limits), [Hobby plan](https://vercel.com/docs/plans/hobby) `[VERIFIED]` |
 | Logs | Hobby runtime logs retained 1 hour | [Hobby plan](https://vercel.com/docs/plans/hobby) `[VERIFIED]` |
 | Over limits | Cannot buy more on Hobby; in most cases wait 30 days; team can be paused | [Hobby plan](https://vercel.com/docs/plans/hobby), [Fair use](https://vercel.com/docs/limits/fair-use-guidelines) `[VERIFIED]` |
-| Cron | Hobby: up to 100 jobs, minimum interval **once per day**, timing precision per hour (+/- 59 min); cron invokes Vercel Functions | [Cron usage](https://vercel.com/docs/cron-jobs/usage-and-pricing) `[VERIFIED]` |
+| Keep-alive | Manual operator action only. No public health endpoint or cron-based health route is part of the MVP. | Operational decision |
 | Pro | $20/month per developer seat, $20 usage credit | [Pricing](https://vercel.com/pricing) `[VERIFIED]` |
 
 Environment variables to define in the Vercel project (names from the PRD; no values here): `ADAPTION_API_KEY`, `ADAPTION_MODEL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Do **not** define the Supabase service-role key in Vercel unless the PRD's fallback (10.6) is deliberately chosen. Never prefix secrets with `NEXT_PUBLIC_`.
@@ -46,9 +46,8 @@ Region choice: pick the Supabase region closest to Vercel's function region and 
 ## 5. Keeping the live deployment alive
 PRD 22 requires the deployment to stay live for the hackathon's required period (length `[unknown, set by organisers]`).
 - Risk `[VERIFIED]`: Supabase Free projects are paused after 1 week of inactivity ([pricing](https://supabase.com/pricing)).
-- Option A (free): a Vercel cron job (Hobby allows once per day) calling a lightweight route that runs a trivial read query. Whether such a query counts as activity for Supabase's pause rule is `[UNVERIFIED]`; test by watching the project over a week before the deadline.
-- Option B: manually open the app and sign in every few days (simple, relies on discipline).
-- Option C ($25/month): Supabase Pro never pauses ([pricing](https://supabase.com/pricing)).
+- The keep-alive procedure is manual: an operator opens the app and signs in periodically during the required live period. No public health endpoint, health route, or cron job is used for keep-alive.
+- Supabase Pro is an alternative if avoiding Free-tier pausing is required ([pricing](https://supabase.com/pricing)).
 - Also keep Adaption credits available and the Vercel Hobby team within its limits.
 
 ## 6. Backup and recovery
@@ -83,12 +82,11 @@ Recovery targets `[ESTIMATE]`: for the hackathon, losing up to one week of demo 
 | Supabase | Not paused; seeded; integrity view empty |
 | Adaption | Key valid; credits available; fallback manual builder works |
 | Backup | Latest dump stored off-site and restore tested once |
-| Maintenance | Reminder set for the required period; keep-alive chosen (Section 5) |
+| Maintenance | Manual keep-alive owner and cadence recorded for the required period (Section 5) |
 | Demo video / pitch / Q&A | Per PRD 22 |
 
 ## 9. Open items
 1. Required length of the maintenance period (organiser rules).
-2. Whether a daily cron read keeps a Free Supabase project from pausing.
 3. Adaption credits and rate limits on the demo account.
 4. Region selection for Supabase and Vercel.
 5. Whether `pg_trgm` is enabled on the Free plan.

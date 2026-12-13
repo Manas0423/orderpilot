@@ -1,9 +1,9 @@
 # TESTING_STRATEGY.md
 
 **Project:** OrderPilot
-**Version:** 1.0 (derived from PRD v0.2)
+**Version:** 1.0 (derived from PRD v0.3)
 **Date:** 12 Dec 2026
-**References:** `API_SPECIFICATION.md`, `DATABASE_SCHEMA.md`, `INVENTORY_SYNC.md`, `SECURITY.md`, `ERROR_HANDLING.md`, PRD v0.2
+**References:** `API_SPECIFICATION.md`, `DATABASE_SCHEMA.md`, `INVENTORY_SYNC.md`, `SECURITY.md`, `ERROR_HANDLING.md`, PRD v0.3
 **Scope:** Documentation only. No application code.
 
 ## Table of Contents
@@ -34,9 +34,9 @@ From PRD §18, restated as test targets:
 | Oversell events in concurrency test | 0 |
 | `inventory_integrity` rows after any suite | 0 |
 | End-to-end demo by non-developers | ≥ 2 of 3 |
-| P0 acceptance criteria at feature freeze | 17 of 17 |
+| P0 acceptance criteria at feature freeze | All listed P0 criteria pass |
 
-The suite is the gate for CP4 (PRD §20). P0 must be 17/17 before any P1 work begins.
+The suite is the gate for CP4 (PRD §20). All P0 acceptance criteria must pass before optional P1 work begins.
 
 ---
 
@@ -133,7 +133,7 @@ For each scenario assert final `inventory` values, ledger rows, order status, an
 - **Complete:** `on_hand` and `reserved` both decrease by qty; `complete_sale` row; status `completed` (AC-8).
 - **Counter sale:** `on_hand -= qty`; `counter_sale` row; order `channel=counter`, `status=completed` (AC-10).
 - **Counter sale insufficient:** refused; nothing written.
-- **Idempotency/replay:** same key/state repeated → stock moves once; `meta.duplicate: true`; ledger unique key blocks second write (AC-13).
+- **Idempotency/replay:** for counter sales and adjustments, same key + same payload returns the original result with `meta.duplicate_request: true`; same key + changed payload returns `DUPLICATE_REQUEST` (409). Confirm/cancel/complete use state-guarded replay, checked before version validation, without full payload-mismatch detection.
 - **Duplicate variant on two lines:** function aggregates before locking; one ledger row per variant per `txn_type` (PRD §10.2 note).
 
 ### 5.2 Reconciliation (P1, AC-20)
@@ -142,14 +142,77 @@ Seed `on_hand=10`, `reserved=8`, counted=5. Assert:
 2. Commit returns `RECONCILIATION_CONFLICT`; nothing changed.
 3. After cancelling/editing orders so `reserved ≤ 5`, commit succeeds: `on_hand=5`, one `reconciliation` row with `on_hand_delta=-5`, `last_stock_verified_at` and `last_reconciled_at` updated on the variant and shop.
 
-### 5.3 Adjust (P1, AC-19)
-- `delta` and `set` require a reason; a `set` below `reserved` returns `RESERVED_CONFLICT`; a result below 0 is rejected.
-- Successful adjust writes one `stock_adjustment` row with `reason`.
+### 5.3 Counted adjustment and reversal (required MVP (sequenced after P0), AC-19)
+- Single and bulk requests accept actual `counted_quantity`, never a client delta/set mode; verify `difference = counted_quantity - previous_on_hand`.
+- Each line requires a predefined or custom reason; test blank/missing reason rejection.
+- A count below `reserved` returns `RESERVED_CONFLICT` with `affected_orders`; a negative count is rejected.
+- Bulk success writes one adjustment ledger row per changed variant and returns all calculated differences.
+- Inject a failure on one batch line after another line would otherwise succeed; assert the whole transaction rolls back, with inventory and ledger unchanged for every line.
+- Same key/same payload replays the complete result; changed payload returns `DUPLICATE_REQUEST`; include a no-op batch replay.
+- Reverse an adjustment: assert an opposite compensating row is appended and the original row remains byte-for-byte unchanged.
+- No-op batch (all counts equal existing `on_hand`): no zero-delta ledger rows; same-key replay returns the durable stored zero-change result and duplicate metadata; changed payload under the same key returns 409.
+- Predefined/custom reason required; history is retained indefinitely; reject negative counts and counts below reservations.
 
-### 5.4 Constraints and immutability
+### 5.4 Confirmed-order edit pricing and atomicity (D21)
+- Existing confirmed item: quantity-only edit preserves its original `unit_price_paise`; a concurrent or prior catalogue price update never changes it.
+- Newly added item snapshots current catalogue price at add time, independent of subsequent catalogue changes.
+- Explicit owner price override via `unit_price_paise_override` updates the item price while preserving both prior and resulting prices in an immutable audit event; reject negative, fractional or malformed values.
+- Edit vs catalogue-price-change and edit vs confirm races: lock order then inventory rows deterministically; one version wins; stale request returns `VERSION_CONFLICT` with no writes.
+- Positive reservation delta with insufficient stock rolls back item, subtotal, version, inventory and ledger changes. Negative delta releases reservation atomically.
+- Every order-item edit, including non-price edits and edits before confirmation, creates an immutable before/after audit event containing actor, timestamp and order version; no event is lost on success.
+- Inject failure after audit/event write or stock-ledger write; assert transaction rollback leaves no partial order, inventory, ledger or audit change.
+- Verify stale version and insufficient stock write no audit event. Preserve exact paise and do not round to whole rupees; line rounding convention is a separate technical review item.
+- Do not assert a price rule for replacing an existing variant until specified.
+
+### 5.5 Counted adjustment reversal and idempotency (D39–D43, AD-1)
+- Verify typed predefined/custom reason validation, blank custom text rejection, actual-count input and computed delta. Candidate reason codes remain OPEN until approval.
+- Reverse an original batch: assert opposite entries point to source ledger IDs; original rows remain unchanged; duplicate/concurrent reverse attempts cannot apply twice under proposed one-time default.
+- If a reversal would violate `reserved <= on_hand`, assert entire reversal rolls back.
+- Same key/same payload, same-key/different-payload, concurrent same-key same-payload, and concurrent different-payload requests: one mutation only; duplicate success or 409 mismatch as AD-1 requires.
+- No-op adjustment stores durable result without ledger row and replays it; verify no automatic expiry and no duplicate after response loss.
+- After a deliberate test-only purge of an idempotency record, document that the key is new and duplicate protection is lost; production purge is prohibited under proposed default.
+
+### 5.6 A2–A4 API response contracts
+- A2: every status key is present with non-negative integer count, including zero; empty shop returns empty `orders` and zero counts. Test list filter separately from count semantics; shop-wide semantics remain OPEN.
+- A3: match product name, nullable `name_hi`, variant label and saved approved alias; unapproved alias suggestion is excluded; empty query returns all active rows; no matches returns `[]`; invalid query returns `VALIDATION_ERROR`.
+- A4: unresolved item detail includes non-null question and options array; nullable DB fields serialize as null; no unresolved lines returns `clarifications: []`; foreign ID returns `NOT_FOUND`.
+
+### 5.7 Public customer orders and catalogue import (P0, D44)
+- Public shop link returns only that shop's customer-visible catalogue and prices; no private shop data, inventory quantities or other-shop rows.
+- Public checkout creates a pending owner-review order and changes no inventory/ledger state. Only owner confirmation reserves stock; cross-shop slug/variant attempts fail without partial order or stock changes.
+- Anonymous requests cannot read private shop data, raw stock, reservations or other customer orders; ordering-disabled/invalid slug fails closed.
+- Apply configured shared IP/shop rate limits and request-size caps; over-limit requests return proposed `429 RATE_LIMITED` with `retry_after_seconds` and create no order. Verify limiter keys do not expose raw IP in logs/storage.
+- Duplicate public submission with same submission UUID/payload returns the same acknowledgement and creates one order; same UUID/different payload is rejected. This test is conditional on user approval of the proposed duplicate behavior.
+- CSV and Excel templates are downloadable. Preview identifies invalid and duplicate rows with source row numbers and writes no catalogue/inventory data.
+- Owner confirmation is required. Any invalid row or transaction failure leaves every catalogue/inventory row unchanged; success applies all rows atomically.
+- Import is not covered by AD-1; do not assert idempotency semantics. Duplicate resolution, exact template schema and supported XLSX variants require tests after those contracts are frozen.
+
+### 5.8 Customer storefront acceptance coverage (D44)
+- Customer must verify mobile by OTP before placing an online order; session remains usable until logout/secure expiry; no online guest checkout. Counter-sale guest/walk-in orders remain allowed.
+- Search matches product name, brand and category; category, All Products/In Stock filters and price low/high and name A–Z sorts behave as documented. Reviews/ratings and popularity sorting are absent from MVP.
+- Product name is mandatory; short description/brand/category optional. Uploaded photos are optimized/compressed; missing image uses placeholder. Product detail shows description, variants, prices and availability.
+- Multi-product cart supports plus/minus, removal, per-item subtotals and product total; survives refresh/browser restart until placement or clear. Do not trust client prices/stock; checkout revalidates live prices/stock and delivery fee. Test the no-exact-stock/client quantity-ceiling technical decision when specified.
+- Checkout summary contains shop, products/variants/quantities, unit prices/subtotals, product total, fulfilment, address if delivery, fee, final payable, pay-at-pickup/delivery, verified name/mobile and Place Order. Pickup fee is zero. No gateway. Success shows order number, Pending and View My Order.
+- Delivery address captures house/flat, street, area, city, landmark and PIN plus map pin; saved address selection/add works. Manual address and pin adjustment work with location permission denied. No test assumes a map provider.
+- Public order remains pending and unreserved until owner confirmation, which repeats transactional stock revalidation/version checks. Customer can cancel only Pending; confirmed cancellation stays owner-controlled.
+- My Orders exposes indefinitely retained history and approved status labels, number/date, items/amount, fulfilment details, WhatsApp/Call and in-app tracking. Labels do not add backend transitions. Reorder uses current prices/availability, marks unavailable items and creates a separate Pending order.
+- Customer account exposes exactly My Orders, Saved Addresses, My Profile, Help & Support and Logout; no extra account features.
+- Empty cart/Continue Shopping, no products/Clear Filters, skeleton loading, network Retry, out-of-stock/disabled Add, understandable failed order/Retry, and success presentation are covered.
+
+### 5.9 Recovered D1–D43 behavior
+- Open registration creates a shop only after email verification; password reset link and OTP flows work.
+- Counter-sale price override changes only that sale line; catalogue price is unchanged. Prices preserve exact paise.
+- New shops begin with no products; duplicate shop names are accepted; order numbers are human-readable and unique within a shop.
+- AI aliases require owner approval. AI log retention deletes 30-day-old records; order and adjustment history has no age-based deletion.
+- Conditional unavailable items are skipped visibly; low-stock warning uses per-variant owner-set threshold and appears in dashboard only.
+- Payment statuses/methods support full manual payment only, Cash/UPI/Card/Other; no partial balance, credit or gateway. Receipts include payment status and are not GST invoices.
+- Customer saves require name+phone, phone uniqueness is shop-scoped, order customer is optional, and archive/restore preserves links/history.
+
+### 5.10 Constraints and immutability
 - `reserved <= on_hand` and `on_hand >= 0` reject invalid states at the constraint level.
 - `UPDATE`/`DELETE` on `inventory_ledger` raises (immutable ledger trigger).
 - Direct `INSERT/UPDATE/DELETE` on `inventory` or `inventory_ledger` as `authenticated` fails (revoked grants).
+- Only the single shop owner membership exists; no staff/operator or shared-login path is authorized (D19).
 - `inventory_integrity` empty after every test in this section (AC-14).
 
 ---
@@ -158,7 +221,7 @@ Seed `on_hand=10`, `reserved=8`, counted=5. Assert:
 - Seed 1 unit. Fire 10 parallel `confirm` requests on the same variant from 10 orders. Exactly one succeeds; the rest receive `INSUFFICIENT_STOCK`; no negative stock; `reserved <= on_hand`; `inventory_integrity` empty.
 - Repeat with `counter-sales`.
 - Repeat with mixed confirm vs counter-sale on the last unit: reserved order wins; counter refused (PRD §12.3).
-- Repeat with two simultaneous edits on one order: exactly one succeeds, the other receives `VERSION_CONFLICT`.
+- Repeat with two simultaneous edits on one order, including a confirmed order: exactly one succeeds, the other receives `VERSION_CONFLICT`; no competing reservation effects occur.
 
 ---
 
@@ -168,10 +231,11 @@ Drive route handlers against the local Supabase project. Assert payload and HTTP
 
 - **Status transition matrix (PRD §8.6):** every allowed transition succeeds; every other returns `INVALID_STATE` (AC-6).
 - **Error code mapping:** every code in `API_SPECIFICATION.md` §1.2 is produced by at least one scenario in this suite.
-- **`VERSION_CONFLICT`:** stale `version` on routes 4–6.
+- **`VERSION_CONFLICT`:** stale `version` on item routes 4–6 and confirm route 8; replayed confirm is returned before stale-version rejection.
 - **`LOW_STOCK_NOT_ACKNOWLEDGED`:** warnings exist and flag absent; success when present (AC-16).
 - **`UNRESOLVED_ITEMS`:** confirm with any unresolved required line.
-- **`DUPLICATE_REQUEST`:** repeated confirm/complete/cancel returns original result.
+- **`meta.duplicate_request`:** same-key/same-payload counter sale and adjustment plus lifecycle state-guard replay return the original result.
+- **`DUPLICATE_REQUEST`:** same idempotency key with a changed counter-sale or adjustment payload returns 409 and creates no additional stock effect.
 - **`EXTRACTION_FAILED`:** with AI stubbed to return invalid JSON twice, order created as `draft`, manual builder path signalled, `ai_extractions` logs the failure.
 
 ---
@@ -218,7 +282,7 @@ Complement `SECURITY.md` and cover PRD §14, AC-12, AC-15.
 | AC-15 AI safety | §4, §8 |
 | AC-16 Low stock | §7 |
 | AC-17 Terminology | §9 |
-| AC-18..22 (P1) | Run only after P0 is 17/17 |
+| AC-18..22 (P1) | Run only after all P0 acceptance criteria pass |
 
 ---
 
@@ -238,6 +302,6 @@ Failing DB or concurrency test blocks merge. Failing AI eval blocks model change
 ## 12. Assumptions and Open Questions
 - `[ASSUMPTION]` Trigram threshold 0.5 (PRD §8.2, §21 item 10). Tune from eval.
 - `[ASSUMPTION]` Regional quantity words (paav, dedh, dhai) are correct for target shopkeepers (PRD §21 item 11). Verify during shopkeeper demo.
-- `[UNRESOLVED]` `pg_trgm` availability on Supabase plan; fallback to `ILIKE` tested by a unit test that toggles the flag.
-- `[UNRESOLVED]` Web Speech API support on target Android device; manual counter sale remains the fallback (AC-18).
-- `[UNRESOLVED]` Whether the AI eval uses a frozen 30-message dataset or a generated one; recommendation: freeze at CP1.
+- `[VERIFY]` `pg_trgm` availability on Supabase plan; fallback to `ILIKE` tested by a unit test that toggles the flag.
+- `[VERIFY]` Web Speech API support on target Android device; manual counter sale remains the fallback (AC-18).
+- `[VERIFY]` Confirm which approved PD default determines the AI evaluation dataset; use that setting consistently at CP2/CP4.

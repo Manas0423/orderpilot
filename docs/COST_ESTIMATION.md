@@ -1,6 +1,6 @@
 # COST_ESTIMATION.md — OrderPilot
 
-**Research date:** 12 Dec 2026 | **Based on:** PRD v0.2 | Documentation only.
+**Research date:** 12 Dec 2026 | **Based on:** PRD v0.3 | Documentation only.
 **Read this first:** prices and limits are `[VERIFIED]` from official pages (linked). Everything about *how many* requests, tokens, or rows a shop generates is an `[ESTIMATE]` built on assumptions I made, because the PRD contains no usage data. Adaption credit-to-dollar conversion is `[UNVERIFIED]`, so AI cost is shown in credits, not dollars.
 
 ---
@@ -51,7 +51,7 @@ Takeaway `[ESTIMATE]`: the model choice changes AI cost by about 18x between the
 ## 5. Infrastructure cost by tier `[ESTIMATE using verified prices]`
 | Tier | Supabase | Vercel | Infra total (excl. AI) | Notes |
 |---|---|---|---|---|
-| T0 Demo / hackathon | Free ($0) | Hobby ($0) | **$0** | 10 MB/month fits easily. Needs keep-alive or manual wake-up (DEPLOYMENT_RESEARCH.md). Non-commercial only |
+| T0 Demo / hackathon | Free ($0) | Hobby ($0) | **$0** | 10 MB/month fits easily. Requires manual keep-alive (DEPLOYMENT_RESEARCH.md); no cron health route. Non-commercial only |
 | T1 Pilot, 10 shops, non-commercial trial | Free ($0) for about 4-5 months before 500 MB | Hobby ($0) | **$0** | Still no backups on Free. 162k invocations is within 1M |
 | T1 Pilot with paying shops | Pro $25 (no pausing, daily backups) | Pro $20 | **about $45** | Hobby is not allowed for commercial use |
 | T2 Early, 100 shops | Pro $25. 1.05 GB per month; 8 GB included, reached after roughly 7-8 months, then $0.125/GB | Pro $20. 1.62M invocations; about 0.62M over Hobby's 1M, about $0.37 at $0.60/M if credit is exhausted | **about $45-50** | Active CPU and memory charges not estimated `[UNVERIFIED]` |

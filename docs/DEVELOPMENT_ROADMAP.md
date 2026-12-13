@@ -1,9 +1,9 @@
 # DEVELOPMENT_ROADMAP.md
 
 **Project:** OrderPilot
-**Version:** 1.0 (derived from PRD v0.2)
+**Version:** 1.0 (derived from PRD v0.3)
 **Date:** 12 Dec 2026
-**References:** `API_SPECIFICATION.md`, `DATABASE_SCHEMA.md`, `INVENTORY_SYNC.md`, `SECURITY.md`, `ERROR_HANDLING.md`, `TESTING_STRATEGY.md`, PRD v0.2
+**References:** `API_SPECIFICATION.md`, `DATABASE_SCHEMA.md`, `INVENTORY_SYNC.md`, `SECURITY.md`, `ERROR_HANDLING.md`, `TESTING_STRATEGY.md`, PRD v0.3
 **Scope:** Documentation only. No application code.
 
 ## Table of Contents
@@ -22,8 +22,9 @@
 - **Timeline:** 48 hours.
 - **Stack:** Next.js 16 App Router, TypeScript, Supabase PostgreSQL, Supabase Auth.
 - **Architecture:** as defined in `DATABASE_SCHEMA.md`, `INVENTORY_SYNC.md`, `SECURITY.md`, `API_SPECIFICATION.md`. This roadmap does not redefine modules; it schedules them.
-- **P0 must be 17/17 at CP4 before any P1 work begins** (PRD §20).
-- **Cut list (P1 only):** (1) `reply_text` clarification; (2) confidence badges; (3) voice counter sale; (4) reconciliation UI (keep API); (5) adjust UI. **P0 is never cut.** If P0 slips, drop UI polish, not stock-atomicity tests (PRD §20).
+- **Approved scope:** D1–D44 includes the public storefront, CSV/Excel import, full manual payments and customer data requirements in v0.3. These are implementation scope, not future/optional work.
+- **P0 gate:** all P0 acceptance criteria, including D44 public ordering and atomic CSV/Excel import, must pass at CP4 before optional P1 work begins.
+- **Cut list (optional P1 only):** (1) `reply_text` clarification; (2) confidence badges; (3) voice counter sale. The inventory adjustment API, atomic database operation, tests, and UI are required MVP scope (D42–D43) and cannot be cut. **P0 is never cut.** If P0 slips, drop UI polish, not stock-atomicity tests (PRD §20).
 
 ---
 
@@ -32,7 +33,7 @@
 | Module | Folder | Owner |
 |---|---|---|
 | A. Contracts | `/lib/schemas` | Shared, frozen at CP1 |
-| B. Database | `/supabase/migrations`, `/supabase/seed.sql` | Dev A |
+| B. Database | `supabase/migrations/`, `supabase/seed.sql` | Dev A |
 | C. AI client | `/lib/ai` | Dev A |
 | D. Matcher | `/lib/matching` | Dev A |
 | E. Inventory service | `/lib/inventory` | Dev A |
@@ -58,21 +59,25 @@ Each milestone has an owner, a checkpoint, and a test gate. A milestone is "done
 - Supabase project, Vercel project deployed (hello world), env vars set (`ADAPTION_API_KEY`, `ADAPTION_MODEL`, Supabase URL + anon key).
 - README skeleton (problem, setup, env, architecture diagram placeholder).
 
+**AI processing budget (AD-3):** the initial call and one retry together may not exceed 15 seconds.
+
 **CP1 gate (blocking):**
 - Schemas frozen; both developers agree.
 - Deploy URL live; a trivial route returns 200.
 - Model chosen provisionally; T1–T4 pass.
-- `clarifications[]` shape resolved `[UNRESOLVED at start]`.
+- `clarifications[]` shape is specified in API_SPECIFICATION.md §4.6; generated type parity is reviewed during implementation.
 
 ### M1 — Schema, Auth, Skeleton UI (Hours 3–10)
 
 **Dev A**
-- Migrations from `DATABASE_SCHEMA.md`: tables, composite FKs, RLS policies, `is_shop_member`, `SECURITY DEFINER` functions (`fn_confirm_order`, `fn_cancel_order`, `fn_complete_order`, `fn_reject_order`, `fn_create_counter_sale`), revoked direct writes, immutable-ledger trigger, `inventory_integrity` view.
+- Under approved AD-2 RPC-only writes, implement migrations from `DATABASE_SCHEMA.md`: tables, composite FKs, RLS, `current_shop_id`/`is_shop_member`, order authoring functions (`fn_create_order`, `fn_apply_parse_result`, `fn_add_order_item`, `fn_update_order_item`, `fn_clarify_items`), lifecycle/stock functions (`fn_confirm_order`, `fn_cancel_order`, `fn_complete_order`, `fn_reject_order`, `fn_create_counter_sale`), revoked direct writes, immutable ledger, and internal/test-only `inventory_integrity`.
 - `supabase/seed.sql` with ~30 products (loose and packaged) and `initial_stock` ledger rows so `inventory_integrity` starts empty.
+- Registration creates an empty shop only after email verification. Add a public shop slug, customer/payment records, human-readable order number, per-variant low-stock threshold and import staging/commit support.
+- Preserve order and adjustment history indefinitely; purge AI logs after 30 days; do not persist AI alias suggestions until owner approval.
 - DB tests for confirm/cancel/complete/counter sale, rollback, idempotent replay, `inventory_integrity` empty after each.
 
 **Dev B**
-- Supabase Auth (email login), session handling, `requireShopContext` glue.
+- Supabase Auth registration, email verification, email/password login and password reset by link and OTP; session handling and `requireShopContext` glue.
 - Layout, Orders list, Inventory, Catalogue pages against typed mocks.
 - Typed mocks generated from `/lib/schemas`.
 
@@ -80,6 +85,7 @@ Each milestone has an owner, a checkpoint, and a test gate. A milestone is "done
 
 **Dev A**
 - `/lib/ai`: Adaption client, prompt contract (PRD §9.5), redaction, retry, `ai_extractions` logging.
+- AI alias suggestions remain pending until owner approval (D6); enforce 30-day AI log retention (D7/D9).
 - `/lib/matching`: normalisation, unit table, pack rules, ambiguity engine, conditional rules.
 - `POST /api/orders/parse` (route 1) with Zod validation and error mapping.
 - Run T5 (30-message eval) and T6 (latency).
@@ -96,13 +102,15 @@ Each milestone has an owner, a checkpoint, and a test gate. A milestone is "done
 ### M3 — Full J1 and J2 on Deployed URL (Hours 18–26) — Checkpoint CP3
 
 **Dev A**
-- Routes 3–14 with error mapping per `API_SPECIFICATION.md` and `ERROR_HANDLING.md`.
+- Routes 2–14 and 20 plus D44 public catalogue/order, import template/preview/commit, customer and payment contracts, with error mapping per API/error docs; include the specified `meta.status_counts`, catalogue search and order-detail clarification data. A2 count scope remains an approval gate; A3/A4 JSON shapes are documented.
+- Counter-sale price override changes that sale snapshot only (D3); preserve exact paise (D2/D14), unique shop-local order numbers (D5), and no GST handling (D15).
 - Inventory service wrappers (`/lib/inventory`) that call only the SQL functions.
 - DB function tests for every route; concurrency test (AC-11) passing.
 - RLS and cross-shop isolation tests (AC-12).
 
 **Dev B**
 - Wire real APIs into Orders list, Order Detail (Confirm / Reject / Cancel / Complete), Counter Sale page, low-stock acknowledgement, Inventory and Catalogue pages.
+- Build the approved customer storefront: OTP session, shop branding, discovery/search/filter/sort, product details/photos, persistent cart, authoritative checkout, saved addresses/pin, five account sections, order history/tracking/reorder/contact and approved loading/empty/error states. Submitted public orders appear Pending in owner dashboard and do not reserve before owner confirmation. Build import preview/highlights and explicit owner confirmation.
 - Error state mapping per `ERROR_HANDLING.md` §5.
 - Mobile-first pass at 375 px.
 
@@ -116,30 +124,30 @@ Each milestone has an owner, a checkpoint, and a test gate. A milestone is "done
 
 **Both**
 - P0 bug fixes, prompt tuning, UI polish, error-state polish.
-- Run the full P0 acceptance suite: 17/17 must pass.
+- Run all P0 acceptance criteria, including public ordering and all-or-nothing CSV/Excel import.
 - `inventory_integrity` empty after the suite.
 - AI eval rerun (T5, T6) with final prompt and model.
 
-**CP4 gate (blocking): P0 must be 17/17 before any P1 work starts.**
-If P0 is not 17/17, drop UI polish, not stock-atomicity tests (PRD §20). Do not start P1.
+**CP4 gate (blocking): every P0 acceptance criterion, including D44 and atomic import, must pass before optional P1 work starts.**
+If P0 is incomplete, drop UI polish, not stock-atomicity or import-atomicity tests. Do not start optional P1 work.
 
 ### M5 — P1 in Priority Order (Hours 30–38)
 
-Each P1 item time-boxed. If a box is missed, cut it per the cut list.
+Time-box optional P1 work. Required inventory adjustment work remains in MVP even if timing must be re-planned.
 
 **Dev A**
-1. `POST /api/inventory/adjust` (route 16) + DB function + tests.
-2. `POST /api/reconciliations` and `POST /api/reconciliations/:id/commit` (routes 17–18) + conflict logic + tests (AC-20).
+1. Required MVP: `POST /api/inventory/adjust` (route 16), atomic DB function, tests, and single/bulk counted-stock UI with mandatory reason and reversal support (D36–D43). Do not cut this work.
+2. `POST /api/reconciliations` and `POST /api/reconciliations/:id/commit` (routes 17–18) + conflict logic + tests (AC-20), according to their existing release priority.
 3. `POST /api/inventory/:variantId/verify` (route 19).
-4. `POST /api/orders/:id/clarify` alt body `reply_text` (route 7) + AI-picks-option-ID guardrail test (AC-22).
+4. Optional if time remains: `POST /api/orders/:id/clarify` alt body `reply_text` (route 7) + AI-picks-option-ID guardrail test (AC-22).
 
 **Dev B**
-1. Adjust stock UI.
-2. Reconciliation UI (preview, conflict list, order actions).
-3. Voice counter sale (`POST /api/counter-sales/parse`) + `hi-IN`/`en-IN` device test.
-4. Confidence badges (7-day rule `[ASSUMPTION]`).
+1. Required MVP: single/bulk actual-count adjustment UI, mandatory predefined/custom reason, calculated difference review, atomic submit feedback, and reversal flow (D36–D43).
+2. Reconciliation UI (preview, conflict list, order actions), according to its existing release priority.
+3. Optional if time remains: voice counter sale (`POST /api/counter-sales/parse`) + `hi-IN`/`en-IN` device test.
+4. Optional if time remains: confidence badges (7-day rule `[ASSUMPTION]`).
 
-**Order of cuts if behind:** reply_text → confidence badges → voice → reconciliation UI (keep API) → adjust UI (PRD §20).
+**Order of cuts if behind:** reply_text → confidence badges → voice. Inventory adjustment (API, atomic database behavior, tests, and UI) remains required MVP scope (D42–D43).
 
 **Feature freeze at Hour 38.**
 
@@ -159,7 +167,7 @@ Each P1 item time-boxed. If a box is missed, cut it per the cut list.
 - Deployed URL stable; smoke test passes.
 - README complete; a new developer can run the app from it.
 - Demo video uploaded; submission uploaded.
-- P0 acceptance still 17/17 after the regression run.
+- All P0 acceptance criteria still pass after regression.
 
 ### M7 — Pitch and Final Checks (Hours 44–48)
 
@@ -177,7 +185,7 @@ CP1 (schemas frozen, deploy live, model chosen)
   └─> M1 (DB functions, auth, skeleton UI)
         └─> M2 (parse pipeline end to end) — CP2
               └─> M3 (full J1 + J2) — CP3
-                    └─> M4 (P0 17/17) — CP4
+                    └─> M4 (P0 acceptance gate) — CP4
                           └─> M5 (P1 in priority order) — Feature freeze h38
                                 └─> M6 (regression, delivery) — CP5
                                       └─> M7 (pitch, final checks)
@@ -198,7 +206,7 @@ Dev A and Dev B work in parallel within each milestone. Checkpoints are the only
 | R5 | P0 slips past Hour 30 | Drop UI polish, not stock-atomicity tests; never cut P0 (PRD §20) | Both |
 | R6 | Two operators edit the same order during demo | `version` check + `VERSION_CONFLICT`; demonstrate the conflict path | Dev B |
 | R7 | Free-tier deployment expires before judging | Confirm period and plan limits; keep Supabase project active (PRD §21 item 13) | Dev B |
-| R8 | Web Speech API unsupported (P1) | Manual counter sale remains; P1 is cuttable | Dev B |
+| R8 | Web Speech API unsupported (optional P1) | Keep manual counter sale; cut voice input if unsupported | Dev B |
 | R9 | Secrets leak in bundle | `server-only`, grep build output, `.env.example` only (PRD §10.6, AC-12) | Dev B |
 | R10 | Unrecorded counter sales cause drift | Counter-sale UX + reconciliation (P1) + honest labelling (PRD §12.4, §15) | Both |
 
@@ -206,11 +214,13 @@ Dev A and Dev B work in parallel within each milestone. Checkpoints are the only
 
 ## 6. Assumptions and Open Questions
 - `[ASSUMPTION]` Two developers can run the milestones in parallel as listed; PRD §24 calls this "plausible but tight".
-- `[UNRESOLVED]` `clarifications[]` shape frozen at CP1; if not frozen in time, the UI uses a temporary ad hoc shape and both developers refactor at CP3 — flagged as a risk.
-- `[UNRESOLVED]` `EXTRACTION_FAILED` 502 vs 200 (see `ERROR_HANDLING.md` §7); resolve at CP1 so route 1 is stable for M2.
-- `[UNRESOLVED]` `version` required on route 4; resolve at CP1 so the UI contract is stable for M2/M3.
-- `[UNRESOLVED]` Whether the AI eval dataset is frozen at CP1; recommendation is yes, so CP2 and CP4 results are comparable.
-- `[UNRESOLVED]` Required maintenance period for the live deployment (PRD §21 item 15); read hackathon rules in M0 and set a reminder in M6.
+- A2 count scope remains OPEN — USER APPROVAL REQUIRED; A3/A4 response shapes are documented in `API_SPECIFICATION.md` §§4.5–4.6 and require generated-schema parity review.
+- `EXTRACTION_FAILED` is HTTP 502; keep response details aligned with `API_SPECIFICATION.md`.
+- Route 4 requires the order version, per `API_SPECIFICATION.md`. D21 approved price and audit rules are implemented in the edit function; do not infer a price rule for a variant replacement.
+- `[VERIFY]` Confirm which approved PD default specifies the AI evaluation dataset and use that setting for CP2/CP4 comparability. All six PDs remain approved; this is a mapping check, not a new decision.
+- `[VERIFY]` Required maintenance period for the live deployment (PRD §21 item 15) depends on the event rules; read and record the external requirement in M0.
+- `[OPEN — USER APPROVAL REQUIRED]` predefined reason list; reversal scope; A2 count scope; D44 slug lifecycle, duplicate UX/deduplication, privacy notice/data handling and public abuse limits/provider.
+- `[OPEN TECHNICAL]` Import template/duplicate/XLSX contract; public abuse thresholds/provider; verify proposed idempotency and lock mapping against implementation. No runtime behavior is claimed.
 
 ---
 
