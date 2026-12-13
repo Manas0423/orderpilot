@@ -1,41 +1,69 @@
-<<<<<<< HEAD
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# OrderPilot
+
+**Smart Shop Management & Ordering Platform**
+
+OrderPilot helps small retailers manage products, inventory, and customer orders from one place.
+
+## Tech Stack
+
+- Next.js 16
+- React 19
+- TypeScript
+- Supabase
+- Tailwind CSS
 
 ## Getting Started
 
-First, run the development server:
+### 1. Install dependencies
+
+```bash
+npm install
+```
+
+### 2. Configure environment variables
+
+Create a `.env.local` file in the project root and add your Supabase project URL and publishable key:
+
+```dotenv
+NEXT_PUBLIC_SUPABASE_URL=your_supabase_url
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your_publishable_key
+```
+
+Use the values from your Supabase project settings. Keep `.env.local` out of version control; do not paste credentials into source files or commit them.
+
+### 3. Start the development server
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Available Commands
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run dev
+npm run lint
+npx tsc --noEmit
+node --test lib/*.test.ts lib/supabase/*.test.ts
+npm run build
+```
 
-## Learn More
+The test command uses Node.js's built-in test runner and TypeScript support.
 
-To learn more about Next.js, take a look at the following resources:
+## Project Structure
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- `app/` — Next.js routes, pages, and server actions
+- `components/` — Shared UI components
+- `lib/` — Supabase clients, authorization helpers, and domain utilities
+- `docs/` — Product and technical documentation
+- `supabase/` — Supabase configuration and database migrations
+- `tests/` — Integration tests
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Testing
 
-## Deploy on Vercel
+Unit tests use Node.js's built-in test runner. Integration tests require a separate, isolated Supabase test project and dedicated test accounts. Never run integration tests against the production Supabase project.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Deployment
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
-=======
-# orderpilot
-OrderPilot – Smart Shop Management &amp; Ordering Platform
->>>>>>> origin/main
+OrderPilot can be deployed on [Vercel](https://vercel.com/). Configure `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in the Vercel project's environment variable settings for each deployment environment. Do not commit environment files or credentials.
